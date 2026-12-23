@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AEGIS: Multiverse Protocol</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: rgba(10, 18, 34, 0.86);
+      --border: rgba(94, 234, 212, 0.28);
+      --accent: #22d3ee;
+      --accent2: #f59e0b;
+      --danger: #ef4444;
+      --text: #e6f1ff;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #111c36 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #fallback-banner {
+      display: none;
+      position: fixed;
+      inset: 64px 16px 16px;
+      z-index: 50;
+      background: rgba(9, 14, 26, 0.96);
+      border: 1px solid var(--danger);
+      border-radius: 12px;
+      padding: 20px;
+      overflow: auto;
+    }
+
+    /* TOP BAR */
+    .top-hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+
+    .btn:active, .btn.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+      color: #67e8f9;
+    }
+
+    /* STATUS & BOSS BARS */
+    .status-wrap {
+      position: fixed;
+      top: 56px;
+      left: 10px;
+      z-index: 15;
+      width: min(320px, calc(100vw - 230px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      margin-bottom: 5px;
+    }
+
+    .bar-row:last-child { margin-bottom: 0; }
+
+    .bar-track {
+      flex: 1;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill-hp { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #34d399); }
+    .bar-fill-nrg { height: 100%; width: 100%; background: linear-gradient(90deg, #0284c7, #22d3ee); }
+    .bar-fill-boss { height: 100%; width: 100%; background: linear-gradient(90deg, #dc2626, #f59e0b); }
+
+    .mission-card {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+
+    /* RIGHT DOCKED POWERS BOX */
+    .powers-dock {
+      position: fixed;
+      top: 56px;
+      right: 10px;
+      bottom: 12px;
+      width: clamp(170px, 26vw, 245px);
+      z-index: 18;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      backdrop-filter: blur(10px);
+      transition: transform 0.2s ease;
+    }
+
+    .powers-dock.collapsed {
+      transform: translateX(calc(100% + 14px));
+    }
+
+    .powers-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 6px;
+    }
+
+    .powers-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 2px;
+    }
+
+    .power-btn {
+      width: 100%;
+      text-align: left;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px;
+      padding: 7px 8px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .power-btn:active, .power-btn.cooldown {
+      border-color: var(--accent2);
+      opacity: 0.72;
+    }
+
+    .power-title {
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .power-desc {
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+
+    /* BOTTOM-LEFT ANALOG JOYSTICK */
+    .joy-zone {
+      position: fixed;
+      left: 18px;
+      bottom: 18px;
+      width: 136px;
+      height: 136px;
+      z-index: 20;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(34,211,238,0.14) 0%, rgba(15,23,42,0.72) 72%);
+      border: 1.5px solid rgba(34, 211, 238, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .joy-knob {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #67e8f9, #0284c7);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.65);
+      transform: translate(0px, 0px);
+    }
+
+    .action-cluster {
+      position: fixed;
+      left: 168px;
+      bottom: 24px;
+      z-index: 20;
+      display: flex;
+      gap: 8px;
+    }
+
+    /* DRAWER MODAL (STORIES / ROSTER / HANGAR) */
+    .drawer {
+      display: none;
+      position: fixed;
+      inset: 56px 10px 10px;
+      z-index: 30;
+      background: rgba(7, 12, 24, 0.96);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      overflow-y: auto;
+    }
+
+    .drawer.open { display: block; }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 10px;
+      padding: 10px;
+      cursor: pointer;
+    }
+
+    .card.active { border-color: var(--accent); }
+    .card h4 { margin: 0 0 4px; font-size: 13px; color: #67e8f9; }
+    .card p { margin: 0; font-size: 11px; color: #cbd5e1; line-height: 1.35; }
+
+    .toast {
+      position: fixed;
+      bottom: 168px;
+      left: 18px;
+      z-index: 25;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--accent2);
+      color: #fde68a;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      max-width: 280px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="fallback-banner">
+    <h3>3D Renderer Fallback / Diagnostic</h3>
+    <p id="fallback-reason">Checking WebGL & Three.js availability...</p>
+    <button class="btn" onclick="location.reload()">Reload</button>
+  </div>
+
+  <div class="top-hud">
+    <div class="hud-group">
+      <button class="btn active" id="tab-arena" onclick="setMode('arena')">ARENA</button>
+      <button class="btn" id="tab-hangar" onclick="setMode('hangar')">3D HANGAR</button>
+      <button class="btn" onclick="toggleDrawer('stories')">STORIES (13)</button>
+      <button class="btn" onclick="toggleDrawer('roster')">ROSTER</button>
+    </div>
+    <div class="hud-group">
+      <span class="btn" id="combo-badge">0x COMBO</span>
+      <button class="btn" onclick="togglePowersDock()">POWERS</button>
+    </div>
+  </div>
+
+  <div class="status-wrap">
+    <div class="bar-row">
+      <span>HP</span>
+      <div class="bar-track"><div class="bar-fill-hp" id="hp-fill"></div></div>
+      <span id="hp-text">1000</span>
+    </div>
+    <div class="bar-row">
+      <span>NRG</span>
+      <div class="bar-track"><div class="bar-fill-nrg" id="nrg-fill"></div></div>
+      <span id="nrg-text">100</span>
+    </div>
+    <div class="bar-row">
+      <span id="boss-label">DOOM</span>
+      <div class="bar-track"><div class="bar-fill-boss" id="boss-fill"></div></div>
+      <span id="boss-text">1400/1400</span>
+    </div>
+    <div class="mission-card" id="mission-card">
+      <strong id="story-title">Avengers: Doomsday</strong> — <span id="story-obj">Battleworld incursions &amp; Doctor Doom.</span>
+    </div>
+  </div>
+
+  <aside class="powers-dock" id="powers-dock">
+    <div class="powers-header">
+      <span id="active-hero-name">DOCTOR STRANGE</span>
+      <button class="btn" style="padding:2px 6px;font-size:10px;" onclick="togglePowersDock()">✕</button>
+    </div>
+    <div style="font-size:10px;color:#94a3b8;" id="active-hero-look">Red Cloak + Blue Suit</div>
+    <div class="powers-list" id="powers-list"></div>
+  </aside>
+
+  <div class="joy-zone" id="joy-zone">
+    <div class="joy-knob" id="joy-knob"></div>
+  </div>
+
+  <div class="action-cluster">
+    <button class="btn" id="strike-btn" onclick="triggerStrike()">STRIKE [SPACE]</button>
+    <button class="btn" onclick="triggerDodge()">DASH</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="drawer" id="drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 id="drawer-title" style="margin:0;color:#67e8f9;">STORIES</h3>
+      <button class="btn" onclick="closeDrawer()">CLOSE</button>
+    </div>
+    <div class="grid-cards" id="drawer-grid"></div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    const STORY_MODES = [
+      { id: 1, title: "Spider-Man: Far From Home", zone: "Venice / London", obj: "Elementals & Mysterio illusions.", hero: "Spider-Man" },
+      { id: 2, title: "Thor: Love and Thunder", zone: "New Asgard / Shadow Realm", obj: "Stop Gorr & protect Eternity.", hero: "Thor" },
+      { id: 3, title: "Avengers: Endgame", zone: "Compound Ruins", obj: "Final stand against Thanos army.", hero: "Thor" },
+      { id: 4, title: "Avengers: Age of Ultron", zone: "Sokovia", obj: "Evacuate civilians & halt Ultron.", hero: "Captain America (Sam Wilson)" },
+      { id: 5, title: "WandaVision", zone: "Westview Hex", obj: "Stabilize anomalies & Hex barriers.", hero: "Doctor Strange" },
+      { id: 6, title: "Captain America: Civil War", zone: "Leipzig Airport", obj: "Tactical clash & containment.", hero: "Captain America (Sam Wilson)" },
+      { id: 7, title: "Spider-Man: Brand New Day", zone: "NYC Midtown", obj: "Street syndicates & rooftop pursuit.", hero: "Spider-Man" },
+      { id: 8, title: "Doctor Strange: Multiverse of Madness", zone: "Incursion Sanctum", obj: "Seal darkhold rifts.", hero: "Doctor Strange" },
+      { id: 9, title: "Black Panther: Wakanda Forever", zone: "Birnin Zana / Talokan", obj: "Kinetic defense & alliance trials.", hero: "Black Panther (Shuri)" },
+      { id: 10, title: "Black Widow", zone: "Red Room Citadel", obj: "Stealth infiltration & extraction.", hero: "Black Panther (Shuri)" },
+      { id: 11, title: "Hawkeye", zone: "NYC / Tracksuit Docks", obj: "Clint & Kate vs Tracksuit Mafia & Kingpin.", hero: "Captain America (Sam Wilson)" },
+      { id: 12, title: "Loki", zone: "TVA / Citadel at End of Time", obj: "Variants, Temporal Loom & timelines.", hero: "Loki" },
+      { id: 13, title: "Avengers: Doomsday", zone: "Battleworld / Latveria", obj: "Defeat Doctor Doom & survive incursions.", hero: "Doctor Strange" }
+    ];
+
+    const ROSTER = [
+      {
+        name: "Doctor Strange",
+        look: "Red Cloak of Levitation + Blue Magical Suit",
+        color: 0x2563eb, accent: 0xdc2626,
+        powers: [
+          { name: "Sling Ring Portals", cost: 20, dmg: 130, desc: "Dimensional warp strike & AoE" },
+          { name: "Eldritch Spells", cost: 15, dmg: 110, desc: "Mystic sigil barrage" },
+          { name: "Astral Projection", cost: 30, dmg: 165, desc: "Spirit form burst + guard" },
+          { name: "Dimension Fold", cost: 40, dmg: 220, desc: "Reality fracture shockwave" }
+        ]
+      },
+      {
+        name: "Thor",
+        look: "Asgardian Armor + Red Cape + Stormbreaker",
+        color: 0x475569, accent: 0x38bdf8,
+        powers: [
+          { name: "Stormbreaker Throw", cost: 20, dmg: 150, desc: "Returning axe cleave" },
+          { name: "Lightning Call", cost: 25, dmg: 175, desc: "Sky bolt strike" },
+          { name: "Asgardian Flight", cost: 15, dmg: 95, desc: "Aerial slam rush" },
+          { name: "Godblast Strength", cost: 40, dmg: 240, desc: "Massive thunder shockwave" }
+        ]
+      },
+      {
+        name: "Captain America (Sam Wilson)",
+        look: "Blue Tactical Suit + Vibranium Wings + Shield",
+        color: 0x1d4ed8, accent: 0xf8fafc,
+        powers: [
+          { name: "Vibranium Wing Dive", cost: 20, dmg: 135, desc: "High-speed aerial slash" },
+          { name: "Shield Ricochet", cost: 15, dmg: 115, desc: "Multi-target kinetic throw" },
+          { name: "Redwing Recon", cost: 20, dmg: 105, desc: "Lock-on pulse strike" },
+          { name: "Skybreaker Barrage", cost: 35, dmg: 195, desc: "Wing-feather volley" }
+        ]
+      },
+      {
+        name: "Spider-Man",
+        look: "Red-Blue Suit + Spider-Sense",
+        color: 0xdc2626, accent: 0x2563eb,
+        powers: [
+          { name: "Web Swing Slam", cost: 15, dmg: 120, desc: "Pendulum kick & pull" },
+          { name: "Spider-Sense Counter", cost: 20, dmg: 145, desc: "Reflex burst + evade" },
+          { name: "Wall-Crawl Vault", cost: 15, dmg: 100, desc: "Vertical ambush" },
+          { name: "Impact Webbing", cost: 30, dmg: 180, desc: "Concussive snare blast" }
+        ]
+      },
+      {
+        name: "Shang-Chi",
+        look: "Red-Black Martial Arts Outfit + Ten Rings",
+        color: 0x991b1b, accent: 0x22d3ee,
+        powers: [
+          { name: "Ten Rings Whip", cost: 20, dmg: 140, desc: "Mid-range ring lash" },
+          { name: "Dragon Palm", cost: 15, dmg: 120, desc: "Martial combo finisher" },
+          { name: "Ring Orbit Shield", cost: 25, dmg: 130, desc: "Deflecting energy halo" },
+          { name: "Eclipse Nova", cost: 40, dmg: 225, desc: "Ten Rings detonation" }
+        ]
+      },
+      {
+        name: "Black Panther (Shuri)",
+        look: "Sleek Black Vibranium Suit",
+        color: 0x111827, accent: 0xa855f7,
+        powers: [
+          { name: "Kinetic Pulse", cost: 20, dmg: 145, desc: "Stored vibranium blast" },
+          { name: " Panther Agility", cost: 15, dmg: 110, desc: "Rapid claw lunge" },
+          { name: "Sonic Gauntlets", cost: 25, dmg: 160, desc: "Armor-piercing shock" },
+          { name: "Ancestral Surge", cost: 40, dmg: 215, desc: "Radial kinetic discharge" }
+        ]
+      },
+      {
+        name: "Loki",
+        look: "Green-Gold Costume + Horned Helmet",
+        color: 0x15803d, accent: 0xfacc15,
+        powers: [
+          { name: "Mirage Illusions", cost: 20, dmg: 125, desc: "Decoy volley & confuse" },
+          { name: "Shapeshift Strike", cost: 20, dmg: 135, desc: "Surprise flank hit" },
+          { name: "Timeline Step", cost: 15, dmg: 105, desc: "Instant teleport slash" },
+          { name: "Temporal Anchor", cost: 40, dmg: 210, desc: "Chrono-energy pulse" }
+        ]
+      },
+      {
+        name: "Reed Richards (F4)",
+        look: "Fantastic Four Blue Suit — Elasticity",
+        color: 0x1e40af, accent: 0x60a5fa,
+        powers: [
+          { name: "Elastic Slam", cost: 20, dmg: 135, desc: "Long-reach crush" },
+          { name: "Coil Bind", cost: 20, dmg: 120, desc: "Restraint impact" },
+          { name: "Ricochet Bounce", cost: 25, dmg: 155, desc: "Arena rebound strike" },
+          { name: "Quantum Matrix", cost: 35, dmg: 190, desc: "Tech-field overload" }
+        ]
+      },
+      {
+        name: "Sue Storm (F4)",
+        look: "Fantastic Four Blue Suit — Force Fields",
+        color: 0x1d4ed8, accent: 0x7dd3fc,
+        powers: [
+          { name: "Psionic Dome", cost: 20, dmg: 125, desc: "Barrier + reflect" },
+          { name: "Invis Ambush", cost: 15, dmg: 130, desc: "Stealth critical hit" },
+          { name: "Force Crush", cost: 30, dmg: 185, desc: "Implosion sphere" },
+          { name: "Aegis Barrier", cost: 35, dmg: 170, desc: "Team shield + heal" }
+        ]
+      },
+      {
+        name: "Johnny Storm (F4)",
+        look: "Fantastic Four Blue Suit — Human Torch",
+        color: 0xea580c, accent: 0xfef08a,
+        powers: [
+          { name: "Flame Jet", cost: 15, dmg: 125, desc: "Ignited dash" },
+          { name: "Solar Flare", cost: 25, dmg: 175, desc: "Blinding fire burst" },
+          { name: "Plasma Lance", cost: 25, dmg: 165, desc: "Focused thermal beam" },
+          { name: "Supernova", cost: 45, dmg: 250, desc: "Maximum heat detonation" }
+        ]
+      },
+      {
+        name: "The Thing (F4)",
+        look: "Fantastic Four Blue Suit — Rock Armor",
+        color: 0xb45309, accent: 0xfbbf24,
+        powers: [
+          { name: "Clobbering Haymaker", cost: 20, dmg: 165, desc: "Heavy stagger punch" },
+          { name: "Seismic Stomp", cost: 25, dmg: 180, desc: "Ground crackwave" },
+          { name: "Stone Bulwark", cost: 20, dmg: 130, desc: "Damage reduction" },
+          { name: "Yancy Tremor", cost: 40, dmg: 230, desc: "Massive quake" }
+        ]
+      },
+      {
+        name: "Wolverine (X-Men)",
+        look: "Yellow-Blue Suit + Adamantium Claws",
+        color: 0xeab308, accent: 0x1d4ed8,
+        powers: [
+          { name: "Adamantium Shred", cost: 15, dmg: 150, desc: "Rapid claw combo" },
+          { name: "Healing Factor", cost: 25, dmg: 90, desc: "Regenerates HP fast" },
+          { name: "Feral Leap", cost: 20, dmg: 145, desc: "Savage pounce" },
+          { name: "Berserker Barrage", cost: 40, dmg: 235, desc: "Unstoppable flurry" }
+        ]
+      },
+      {
+        name: "Cyclops (X-Men)",
+        look: "X-Men Suit + Ruby-Quartz Visor",
+        color: 0x1e3a8a, accent: 0xef4444,
+        powers: [
+          { name: "Optic Beam", cost: 20, dmg: 155, desc: "Concussive visor ray" },
+          { name: "Ricochet Visor", cost: 25, dmg: 170, desc: "Angled multi-hit" },
+          { name: "Tactical Sweep", cost: 20, dmg: 135, desc: "Wide arc beam" },
+          { name: "Full Aperture", cost: 40, dmg: 230, desc: "Overcharged blast" }
+        ]
+      },
+      {
+        name: "Professor X (X-Men)",
+        look: "Cerebro-Linked Suit — Telepathy",
+        color: 0x334155, accent: 0x38bdf8,
+        powers: [
+          { name: "Mind Lance", cost: 20, dmg: 145, desc: "Psychic stun bolt" },
+          { name: "Mental Lock", cost: 25, dmg: 155, desc: "Disrupts boss cast" },
+          { name: "Synapse Pulse", cost: 25, dmg: 160, desc: "Area mind shock" },
+          { name: "Astral Mindstorm", cost: 40, dmg: 220, desc: "Telepathic overload" }
+        ]
+      },
+      {
+        name: "Magneto (X-Men)",
+        look: "Magnetic Armor & Control",
+        color: 0x7f1d1d, accent: 0xc084fc,
+        powers: [
+          { name: "Shrapnel Storm", cost: 20, dmg: 155, desc: "Metal spire barrage" },
+          { name: "EM Crush", cost: 25, dmg: 175, desc: "Magnetic compression" },
+          { name: "Polar Barrier", cost: 20, dmg: 135, desc: "Ferro-shield" },
+          { name: "Polarity Cataclysm", cost: 45, dmg: 245, desc: "Field inversion blast" }
+        ]
+      },
+      {
+        name: "Doctor Doom (Boss / Roster)",
+        look: "Green Hooded Cloak + Metallic Mask + Armor",
+        color: 0x14532d, accent: 0x4ade80,
+        powers: [
+          { name: "Doombot Tech Ray", cost: 20, dmg: 160, desc: "Latverian plasma" },
+          { name: "Darkhold Sorcery", cost: 25, dmg: 185, desc: "Forbidden hex" },
+          { name: "Latveria Warp", cost: 15, dmg: 130, desc: "Teleport + blast" },
+          { name: "God Emperor Decree", cost: 45, dmg: 265, desc: "Reality rewrite burst" }
+        ]
+      }
+    ];
+
+    const state = {
+      mode: "arena",
+      storyIdx: 12,
+      heroIdx: 0,
+      hp: 1000,
+      maxHp: 1000,
+      nrg: 100,
+      maxNrg: 100,
+      bossHp: 1400,
+      bossMaxHp: 1400,
+      combo: 0,
+      joy: { x: 0, y: 0 },
+      cooldowns: {}
+    };
+
+    let scene, camera, renderer, heroGroup, bossGroup, hangarPlatform, pulseRing;
+    let useWebGL = false;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function initThree() {
+      const canvas = document.getElementById("game-canvas");
+      const fallback = document.getElementById("fallback-banner");
+      const reason = document.getElementById("fallback-reason");
+
+      if (typeof THREE === "undefined") {
+        fallback.style.display = "block";
+        reason.textContent = "Three.js CDN did not load. Check network/adblockers.";
+        return;
+      }
+
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        useWebGL = true;
+      } catch (err) {
+        fallback.style.display = "block";
+        reason.textContent = "WebGL context failed: " + (err && err.message ? err.message : err);
+        return;
+      }
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x070b14, 0.024);
+
+      camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 180);
+      camera.position.set(0, 8.5, 14);
+      camera.lookAt(0, 1.2, 0);
+
+      const hemi = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 1.15);
+      scene.add(hemi);
+
+      const dir = new THREE.DirectionalLight(0xffffff, 1.6);
+      dir.position.set(8, 16, 10);
+      scene.add(dir);
+
+      const arenaFloor = new THREE.Mesh(
+        new THREE.CylinderGeometry(16, 17, 0.8, 48),
+        new THREE.MeshStandardMaterial({ color: 0x101c33, metalness: 0.55, roughness: 0.35 })
+      );
+      arenaFloor.position.y = -0.4;
+      scene.add(arenaFloor);
+
+      const grid = new THREE.PolarGridHelper(15, 12, 6, 48, 0x22d3ee, 0x1e293b);
+      grid.position.y = 0.02;
+      scene.add(grid);
+
+      hangarPlatform = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.2, 4.8, 0.35, 32),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0e7490, emissiveIntensity: 0.45 })
+      );
+      hangarPlatform.position.set(0, 0.15, 0);
+      hangarPlatform.visible = false;
+      scene.add(hangarPlatform);
+
+      heroGroup = createCharacterMesh(ROSTER[state.heroIdx].color, ROSTER[state.heroIdx].accent, false);
+      heroGroup.position.set(-3.2, 0, 2.2);
+      scene.add(heroGroup);
+
+      bossGroup = createCharacterMesh(0x14532d, 0x4ade80, true);
+      bossGroup.position.set(3.6, 0, -2.4);
+      scene.add(bossGroup);
+
+      pulseRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 1.1, 32),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+      );
+      pulseRing.rotation.x = -Math.PI / 2;
+      pulseRing.position.y = 0.1;
+      scene.add(pulseRing);
+
+      window.addEventListener("resize", () => {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function createCharacterMesh(bodyColor, accentColor, isBoss) {
+      const g = new THREE.Group();
+      const scale = isBoss ? 1.45 : 1.0;
+
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.55 * scale, 1.15 * scale, 6, 12),
+        new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.45, roughness: 0.35 })
+      );
+      body.position.y = 1.35 * scale;
+      g.add(body);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.38 * scale, 16, 16),
+        new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.25 })
+      );
+      head.position.y = 2.42 * scale;
+      g.add(head);
+
+      const cape = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1 * scale, 1.4 * scale, 0.12),
+        new THREE.MeshStandardMaterial({ color: isBoss ? 0x166534 : 0xb91c1c, roughness: 0.7 })
+      );
+      cape.position.set(0, 1.45 * scale, -0.42 * scale);
+      g.add(cape);
+
+      return g;
+    }
+
+    function rebuildHeroMesh() {
+      if (!scene || !heroGroup) return;
+      const pos = heroGroup.position.clone();
+      scene.remove(heroGroup);
+      const hero = ROSTER[state.heroIdx];
+      heroGroup = createCharacterMesh(hero.color, hero.accent, false);
+      heroGroup.position.copy(pos);
+      scene.add(heroGroup);
+    }
+
+    function renderHUD() {
+      const story = STORY_MODES[state.storyIdx];
+      const hero = ROSTER[state.heroIdx];
+
+      document.getElementById("story-title").textContent = story.title;
+      document.getElementById("story-obj").textContent = `${story.zone} — ${story.obj}`;
+      document.getElementById("active-hero-name").textContent = hero.name.toUpperCase();
+      document.getElementById("active-hero-look").textContent = hero.look;
+
+      document.getElementById("hp-fill").style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+      document.getElementById("hp-text").textContent = Math.round(state.hp);
+      document.getElementById("nrg-fill").style.width = `${Math.max(0, (state.nrg / state.maxNrg) * 100)}%`;
+      document.getElementById("nrg-text").textContent = Math.round(state.nrg);
+      document.getElementById("boss-fill").style.width = `${Math.max(0, (state.bossHp / state.bossMaxHp) * 100)}%`;
+      document.getElementById("boss-text").textContent = `${Math.max(0, Math.round(state.bossHp))}/${state.bossMaxHp}`;
+      document.getElementById("combo-badge").textContent = `${state.combo}x COMBO`;
+
+      const list = document.getElementById("powers-list");
+      list.innerHTML = "";
+      hero.powers.forEach((p, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "power-btn";
+        btn.innerHTML = `
+          <div class="power-title"><span>${p.name}</span><span>${p.cost} NRG</span></div>
+          <div class="power-desc">${p.desc}</div>
+        `;
+        btn.onclick = () => usePower(idx);
+        list.appendChild(btn);
+      });
+    }
+
+    function usePower(idx) {
+      const hero = ROSTER[state.heroIdx];
+      const p = hero.powers[idx];
+      if (!p) return;
+      if (state.nrg < p.cost) {
+        showToast("Not enough NRG!");
+        return;
+      }
+      state.nrg -= p.cost;
+      state.combo += 1;
+      state.bossHp = Math.max(0, state.bossHp - p.dmg);
+      if (hero.name.includes("Wolverine") || hero.name.includes("Sue Storm")) {
+        state.hp = Math.min(state.maxHp, state.hp + 90);
+      }
+      if (state.bossHp === 0) {
+        state.bossHp = state.bossMaxHp;
+        showToast("Doctor Doom Phase Cleared! Battleworld Reset.");
+      } else {
+        showToast(`${hero.name}: ${p.name} (-${p.dmg})`);
+      }
+      if (pulseRing) {
+        pulseRing.position.set(bossGroup.position.x, 0.15, bossGroup.position.z);
+        pulseRing.scale.set(1, 1, 1);
+        pulseRing.material.opacity = 0.9;
+      }
+      renderHUD();
+    }
+
+    function triggerStrike() {
+      state.combo += 1;
+      state.bossHp = Math.max(0, state.bossHp - 65);
+      state.nrg = Math.min(state.maxNrg, state.nrg + 8);
+      if (state.bossHp === 0) state.bossHp = state.bossMaxHp;
+      renderHUD();
+    }
+
+    function triggerDodge() {
+      state.nrg = Math.min(state.maxNrg, state.nrg + 5);
+      showToast("Multiverse Dash!");
+      renderHUD();
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      document.getElementById("tab-arena").classList.toggle("active", mode === "arena");
+      document.getElementById("tab-hangar").classList.toggle("active", mode === "hangar");
+      if (hangarPlatform) hangarPlatform.visible = mode === "hangar";
+      if (bossGroup) bossGroup.visible = mode === "arena";
+      if (heroGroup && mode === "hangar") heroGroup.position.set(0, 0.35, 0);
+      if (heroGroup && mode === "arena") heroGroup.position.set(-3.2, 0, 2.2);
+      showToast(mode === "hangar" ? "3D Hangar / Suit Lab" : "Battleworld Arena");
+    }
+
+    function togglePowersDock() {
+      document.getElementById("powers-dock").classList.toggle("collapsed");
+    }
+
+    function toggleDrawer(type) {
+      const drawer = document.getElementById("drawer");
+      const title = document.getElementById("drawer-title");
+      const grid = document.getElementById("drawer-grid");
+      drawer.classList.add("open");
+      grid.innerHTML = "";
+
+      if (type === "stories") {
+        title.textContent = "STORY MODES (13)";
+        STORY_MODES.forEach((s, i) => {
+          const card = document.createElement("div");
+          card.className = `card ${i === state.storyIdx ? "active" : ""}`;
+          card.innerHTML = `<h4>${s.id}. ${s.title}</h4><p>${s.zone} — ${s.obj}</p>`;
+          card.onclick = () => {
+            state.storyIdx = i;
+            const matchIdx = ROSTER.findIndex(r => r.name === s.hero);
+            if (matchIdx >= 0) {
+              state.heroIdx = matchIdx;
+              rebuildHeroMesh();
+            }
+            renderHUD();
+            closeDrawer();
+            showToast(`Loaded: ${s.title}`);
+          };
+          grid.appendChild(card);
+        });
+      } else {
+        title.textContent = `ROSTER (${ROSTER.length} CHARACTERS)`;
+        ROSTER.forEach((r, i) => {
+          const card = document.createElement("div");
+          card.className = `card ${i === state.heroIdx ? "active" : ""}`;
+          card.innerHTML = `<h4>${r.name}</h4><p>${r.look}</p>`;
+          card.onclick = () => {
+            state.heroIdx = i;
+            rebuildHeroMesh();
+            renderHUD();
+            closeDrawer();
+            showToast(`Selected: ${r.name}`);
+          };
+          grid.appendChild(card);
+        });
+      }
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawer").classList.remove("open");
+    }
+
+    function initJoystick() {
+      const zone = document.getElementById("joy-zone");
+      const knob = document.getElementById("joy-knob");
+      const maxR = 40;
+      let activeId = null;
+
+      function updateStick(clientX, clientY) {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        state.joy.x = dx / maxR;
+        state.joy.y = dy / maxR;
+      }
+
+      zone.addEventListener("pointerdown", (e) => {
+        activeId = e.pointerId;
+        zone.setPointerCapture(activeId);
+        updateStick(e.clientX, e.clientY);
+      });
+
+      zone.addEventListener("pointermove", (e) => {
+        if (e.pointerId !== activeId) return;
+        updateStick(e.clientX, e.clientY);
+      });
+
+      const reset = (e) => {
+        if (e.pointerId !== activeId) return;
+        activeId = null;
+        knob.style.transform = "translate(0px, 0px)";
+        state.joy.x = 0;
+        state.joy.y = 0;
+      };
+      zone.addEventListener("pointerup", reset);
+      zone.addEventListener("pointercancel", reset);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      state.nrg = Math.min(state.maxNrg, state.nrg + 0.08);
+
+      if (useWebGL && heroGroup && bossGroup) {
+        if (state.mode === "arena") {
+          heroGroup.position.x = THREE.MathUtils.clamp(heroGroup.position.x + state.joy.x * 0.16, -12, 12);
+          heroGroup.position.z = THREE.MathUtils.clamp(heroGroup.position.z + state.joy.y * 0.16, -12, 12);
+          bossGroup.rotation.y += 0.015;
+          camera.position.lerp(new THREE.Vector3(heroGroup.position.x * 0.45, 8.2, heroGroup.position.z * 0.35 + 13.5), 0.06);
+          camera.lookAt(0, 1.2, 0);
+        } else {
+          heroGroup.rotation.y += 0.025;
+          camera.position.lerp(new THREE.Vector3(0, 3.6, 8.2), 0.08);
+          camera.lookAt(0, 1.5, 0);
+        }
+
+        if (pulseRing && pulseRing.material.opacity > 0.01) {
+          pulseRing.scale.multiplyScalar(1.08);
+          pulseRing.material.opacity *= 0.91;
+        }
+        renderer.render(scene, camera);
+      }
+    }
+
+    initJoystick();
+    initThree();
+    renderHUD();
+    animate();
+  </script>
+</body>
+</html>
